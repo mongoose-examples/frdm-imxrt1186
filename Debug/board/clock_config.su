@@ -1,0 +1,12 @@
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_clock.h:1474:24:CLOCK_GetRootClockMux	16	static
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_clock.h:1515:24:CLOCK_GetRootClockDiv	16	static
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_clock.h:1560:20:CLOCK_SetRootClock	16	static
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_clock.h:1636:24:CLOCK_GetRootClockFreq	32	static
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_clock.h:1761:20:CLOCK_OSC_EnableOscRc24M	16	static
+I:\Work\Workspace\rt1186-mcuxpresso\drivers/fsl_misc.h:46:20:BLK_CTRL_SetSaiMClkClockSource	24	static
+../board/clock_config.c:45:28:BOARD_FlexspiClockSafeConfig	4	static
+../board/clock_config.c:59:28:BOARD_SetFlexspiClock	24	static
+../board/clock_config.c:70:28:EdgeLock_SetClock	16	static
+../board/clock_config.c:81:28:DCDC_SetVoltage	16	static
+../board/clock_config.c:88:6:BOARD_InitBootClocks	8	static
+../board/clock_config.c:383:6:BOARD_BootClockRUN	16	static
