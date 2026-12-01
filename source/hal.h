@@ -309,6 +309,7 @@ static inline void hal_system_init(void) {
   SCB->CCR |= SCB_CCR_DIV_0_TRP_Msk;
   __DSB();
   __ISB();
+  SRC_GENERAL_REG->SRMASK &= ~SRC_GENERAL_SRMASK_CM33_RESET_MASK_MASK; // enable reset request to propagate
 }
 
 static inline RGPIO_Type *hal_gpio_bank(uint16_t pin) {
@@ -499,7 +500,9 @@ static inline uint8_t hal_uart_read_byte(LPUART_Type *uart) {
   return (uint8_t) (uart->DATA & 0xFFU);
 }
 
-#define HAL_NETC_PHY0_ADDR 5U
+// NETC switch link binding needs PHY address, shared with Mongoose config
+#include "board_config.h"
+
 #define HAL_NETC_PHY0_RESET PIN('1', 15)
 
 static inline void hal_netc_trdc_region(uint8_t mrc, uint8_t domain,
@@ -599,9 +602,6 @@ static inline void hal_netc_pins_init(void) {
   CLOCK_EnableClock(kCLOCK_Iomuxc1);
   CLOCK_EnableClock(kCLOCK_Iomuxc2);
 
-  hal_gpio_output(HAL_NETC_PHY0_RESET);
-  hal_gpio_write(HAL_NETC_PHY0_RESET, true);
-
   hal_gpio_mux_config(kIOMUXC_SW_MUX_CTL_PAD_GPIO_AD_30, 7U); // EMDC
   hal_gpio_pad_config(kIOMUXC_SW_PAD_CTL_PAD_GPIO_AD_30,
                       HAL_GPIO_OTYPE_PUSH_PULL, HAL_GPIO_SPEED_HIGH,
@@ -620,6 +620,11 @@ static inline void hal_netc_pins_init(void) {
   }
 }
 
+// RT1180's SoC-specific topology fixes link 0 to switch port 0, link 4 to
+// ENETC0, and link 5 between switch port 4 and ENETC1.
+// Hardcoded to use link 0; Mongoose defaults to MG_TCPIP_NETC_LINK = 0
+// Any use of other switch port x would need to access NETC_LINK_CFG[x] and
+// NETC_IERB->LxBCR instead, and Mongoose needs MG_TCPIP_NETC_LINK = x
 static inline bool hal_netc_ierb_init(void) {
   uint32_t timeout = 1000000UL;
 
@@ -639,10 +644,7 @@ static inline bool hal_netc_ierb_init(void) {
   // Attribute 1 permits MSI-X writes through the root-complex window.
   NETC_IERB->ARRAY_NUM_RC[0].RCMSIAMQR =
       (NETC_IERB->ARRAY_NUM_RC[0].RCMSIAMQR & ~(7UL << 27)) | (1UL << 27);
-  // RT1180's SoC-specific topology fixes link 0 to switch port 0, link 4 to
-  // ENETC0, and link 5 between switch port 4 and ENETC1.
-  NETC_IERB->L0BCR =
-      NETC_IERB_L0BCR_MDIO_PHYAD_PRTAD(HAL_NETC_PHY0_ADDR);
+  NETC_IERB->L0BCR = NETC_IERB_L0BCR_MDIO_PHYAD_PRTAD(BOARD_ETH_PHY_ADDR);
   __DSB();
 
   if ((NETC_PRIV->NETCSR & NETC_PRIV_NETCSR_ERROR_MASK) != 0U) return false;
@@ -659,13 +661,27 @@ static inline bool hal_netc_ierb_init(void) {
 static inline void hal_ethernet_init(void) {
   hal_netc_trdc_init();
   CLOCK_EnableClock(kCLOCK_Netc);
-  hal_netc_pins_init();
-  if (!hal_netc_ierb_init()) return;
-
+  hal_gpio_output(HAL_NETC_PHY0_RESET);
   hal_gpio_write(HAL_NETC_PHY0_RESET, false);
-  SDK_DelayAtLeastUs(10000U, SYS_FREQUENCY);
+#if MG_HAL_ENABLE_PHY_STRAP
+  hal_gpio_output(PIN('3', 10));  // RX_CLK     PHY ADDR1
+  hal_gpio_output(PIN('3', 11));  // RX_DATA_2  CFG_MODE1
+  hal_gpio_output(PIN('3', 12));  // RX_DATA_3  CFG_MODE2
+  hal_gpio_output(PIN('3', 20));  // RX_DATA_1  CFG_MODE0
+  hal_gpio_write(PIN('3', 10), false);  //  PHY ADDR b101 = 5
+  hal_gpio_write(PIN('3', 12), false);  //  CFG_MODE 000: RGMII
+  hal_gpio_write(PIN('3', 11), false);  // 
+  hal_gpio_write(PIN('3', 20), false);  //
+#endif
+  SDK_DelayAtLeastUs(15000U, SYS_FREQUENCY);
   hal_gpio_write(HAL_NETC_PHY0_RESET, true);
-  SDK_DelayAtLeastUs(150000U, SYS_FREQUENCY);
+  __DSB(); // ensure pin config happens AFTER reset is released
+  SDK_DelayAtLeastUs(10U, SYS_FREQUENCY); // provide some hold time
+  hal_netc_pins_init(); // release straps, set as Ethernet pins
+  if (!hal_netc_ierb_init())
+    return;
+  SDK_DelayAtLeastUs(15000U, SYS_FREQUENCY);
+
   NVIC_EnableIRQ(MSGINTR1_IRQn);
 }
 
